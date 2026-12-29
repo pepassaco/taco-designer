@@ -1,0 +1,15 @@
+{
+ "cupWidth": 88,
+ "cupDepth": 64,
+ "outerWidth": 106,
+ "outerDepth": 33,
+ "frontReach": 74.5,
+ "kneePos": 102,
+ "shinWidth": 86,
+ "shinLip": 22.5,
+ "kneeOffset": -3.5,
+ "shinOffset": 3,
+ "blockWidth": 205,
+ "blockLength": 225,
+ "blockHeight": 100
+}

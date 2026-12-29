@@ -1,0 +1,27 @@
+# Runs behind the Quko-Cloud nginx (kpdesigner.quko.es), which proxies to
+# kneepad-app:8080 on the network it creates (shared_web_network).
+#
+#     docker compose up -d --build
+#
+# To try it alone on http://localhost:8080:
+#     docker build -t kneepad . && docker run --rm -p 8080:8080 kneepad
+services:
+  kneepad-app:
+    build: .
+    container_name: kneepad-app # matches the nginx `kneepad_server` upstream
+    restart: always
+    networks:
+      - shared_web_network
+    # Nothing is written except nginx's own temporary files.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+
+networks:
+  shared_web_network:
+    external: true

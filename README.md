@@ -1,71 +1,89 @@
 # Taco designer
 
-Parametric kneepad ("taco") for sprint canoe (C1), ready for CNC milling in foam.
+Design a kneepad ("taco") for sprint canoe (C1) and mill it on a CNC. Runs in the browser, on phones, tablets and computers.
 
-The default shape is a clean copy of a real, 3D-scanned kneepad, with the crack in the old pad removed. Ten numbers describe the seat, so it is easy to adjust and mill a new one.
+![The designer comparing a design with an uploaded scan](docs/compare.png)
 
-![The designer, with the pad cut in half to show the two levels](docs/cut.png)
+1. **Shape.** Upload a 3D model of your kneepad (STL, OBJ, 3MF, PLY or GLB). The tool works out which way up it is and its units, and sets ten parameters to match it. Then change what you want; **Reset** goes back to your kneepad. You can also start from the built-in shape.
+2. **Engrave.** Add text and images (SVG, DXF, PNG or JPG) to the flat top, each with its own depth. Drag them in the 3D view to place them.
+3. **Export.** Download the STL, or save the design to continue later.
 
-## Use it
+![Engravings on the flat top](docs/engrave.png)
 
-Download the repository and open `kneepad.html` in a browser. There is nothing to install and it works offline.
+Files are read in the visitor's browser and never sent to the server.
 
-- Move the sliders or type values in mm. **Reset to my current kneepad** goes back to the copy of the scanned pad.
-- **Compare with scan** colours the seat by its distance to the original scan.
-- **Cut in half** shows the profile through the knee.
-- **Download STL for CNC** exports the design on screen.
-- **Save parameters** and **Load parameters** keep designs as small `.json` files.
+## Tips for a good scan
 
-## Export STEP
+- Crop away the table and anything else around the kneepad.
+- Include the flat top of the foam block if you can: depths are measured from it.
+- Cracks and dents are mostly ignored by the fit. **Compare** shows them as small, strong patches.
+- If the result looks wrong, check **File units** or press **Turn 90°**.
 
-Many CAM programs work better with STEP than with STL. `kneepad_current.step` is the default pad. For your own design, save the parameters from the page and run:
+On the scan in `examples/`, the typical (median) difference between the fitted design and the scan is 0.7 mm, and 95% of the seat is within 3.1 mm, crack included. The suction seal has not been simulated: mill a test piece in cheap foam before the final one.
+
+## Develop
+
+Needs Node 22 or newer.
+
+```
+npm ci
+npm run dev     # builds and serves http://localhost:8080
+npm test
+```
+
+| Path | Contents |
+|---|---|
+| `web/src/model.js` | Shape formula, mesh and STL |
+| `web/src/fit.js` | Orientation and automatic fit |
+| `web/src/engrave.js` | Text and image outlines, pockets |
+| `web/src/importers.js` | File readers |
+| `web/src/main.js` | Interface |
+| `kneepad_step.py` | STEP export |
+| `deploy/nginx.conf` | Web server inside the container |
+
+### STEP export
+
+Many CAM programs prefer STEP. Press **Save design** in the page, then:
 
 ```
 pip install -r requirements.txt
 python kneepad_step.py kneepad.json
 ```
 
-This writes `kneepad.step` next to the `.json` file. Without an argument, the script regenerates `kneepad_current.step`.
+The shape formula exists in both `web/src/model.js` and `kneepad_step.py`. Change both together.
 
-## The shape
+## Deploy
 
-The seat has two levels. The knee passes a wide outer cup and settles into a deeper inner cup. The lip between them is meant to seal around the knee and give the suction effect. A channel for the shin runs out of the back.
+The site is static, so the container is only nginx with files: there is no Python or gunicorn to run. It listens on port 8080 as an unprivileged user.
 
-| Parameter | Default (mm) | Meaning |
-|---|---|---|
-| `cupWidth` | 88 | Inner cup, side to side |
-| `cupDepth` | 64 | Top of the block to the lowest point |
-| `outerWidth` | 106 | Outer cup width at the top |
-| `outerDepth` | 33 | Depth of the outer cup and shin channel |
-| `kneePos` | 102 | Shin edge of the block to the cup centre |
-| `frontReach` | 74.5 | Cup centre to the front rim |
-| `shinWidth` | 86 | Channel width at the shin edge |
-| `shinLip` | 22.5 | Softness of the lip on the shin side |
-| `kneeOffset` | -3.5 | Cup position left (-) or right (+) |
-| `shinOffset` | 3 | Channel position left (-) or right (+) |
-| `blockWidth`, `blockLength`, `blockHeight` | 205, 225, 100 | Foam block |
+To try it alone: `docker build -t kneepad . && docker run --rm -p 8080:8080 kneepad`
 
-Walls are never steeper than 75°, so there are no undercuts and a 3-axis machine can mill the seat from above.
+### kpdesigner.quko.es
 
-## Accuracy
+The container joins `shared_web_network`, and the Quko-Cloud nginx sends `kpdesigner.quko.es` to `kneepad-app:8080` (see `nginx/appseed-app.conf` in that repository). In this order:
 
-![Difference between the default design and the scan](docs/compare.png)
+1. **DNS.** Add `kpdesigner` with the same A and AAAA records as `cloud.quko.es`.
+2. **Container.** On the server:
+   ```
+   git clone https://github.com/pepassaco/taco-designer.git
+   cd taco-designer
+   docker compose up -d --build
+   ```
+   The clone needs git 2.29 or newer, because this repository uses SHA-256 object names.
+3. **Front nginx.** Update Quko-Cloud on the server, then test and reload:
+   ```
+   docker exec nginx nginx -t && docker exec nginx nginx -s reload
+   ```
+4. **Certificate.** The shared certificate lists its names one by one, so `kpdesigner.quko.es` has to be added. Look up how it is issued now with `certbot certificates` and `/etc/letsencrypt/renewal/<name>.conf`, then ask for it again with the same name, server and method, listing **every** existing domain plus the new one:
+   ```
+   certbot certonly --cert-name <name> --expand <same --server and method as now> \
+     -d cloud.quko.es -d app.quko.es -d dev.quko.es -d device.quko.es -d pose.quko.es \
+     -d kpdesigner.quko.es
+   ```
+   Then run the matching deploy script in Quko-Cloud (`zerossl-deploy.sh` or `le-deploy.sh`), which copies the certificate and reloads nginx. Kosoku devices depend on this certificate, so keep the same issuer.
 
-Leaving out the cracked area, the typical (median) difference between the default design and the scan is 0.7 mm, and 95% of the seat is within 2.2 mm. The largest mismatch is on the left, where the shin meets the knee: the design is up to 6.7 mm wider there.
-
-The scan itself is not very precise, and the suction seal has not been simulated or tested. Check a dimension against a real pad and mill a test piece in cheap foam before cutting the final one. If you glue in a liner, make the cup larger to allow for its thickness.
-
-## Files
-
-| File | Contents |
-|---|---|
-| `kneepad.html` | The designer, with three.js and the scan data built in |
-| `kneepad_step.py` | STEP export |
-| `kneepad_current.step` | Default pad as a CAD solid |
-| `3D_scan.3mf` | Original scan |
-
-The shape formula exists in both `kneepad.html` (`surface`) and `kneepad_step.py` (`surface`). Change both together.
+To update later: `git pull && docker compose up -d --build`.
 
 ## License
 
-[MIT](LICENSE). `kneepad.html` includes [three.js](https://threejs.org), also under the MIT license, © Three.js Authors.
+[MIT](LICENSE). The fonts in `web/fonts` are under the SIL Open Font License. The page includes [three.js](https://threejs.org), [opentype.js](https://opentype.js.org), [dxf](https://github.com/skymakerolof/dxf) and [cdt2d](https://github.com/mikolalysenko/cdt2d) (MIT), and [Clipper](https://sourceforge.net/projects/jsclipper/) (Boost).

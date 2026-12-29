@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kneepad designer</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Design a sprint canoe kneepad for CNC milling: upload a 3D scan of yours, adjust it, engrave a name or logo and download the STL.">
+<meta name="theme-color" content="#0f4a55">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="view" aria-label="3D view of the kneepad">
+  <div class="bar" id="modes" hidden>
+    <button id="m-pad" aria-pressed="true">Design</button>
+    <button id="m-diff" aria-pressed="false">Compare</button>
+    <button id="m-scan" aria-pressed="false">My model</button>
+  </div>
+  <div id="key" hidden><i></i><span><em>5 mm lower</em><em>5 mm higher</em></span>Design against your model. A small, strong patch is usually damage, such as a crack.</div>
+  <div class="bar" id="cams">
+    <button id="spin" aria-pressed="false">Rotate</button>
+    <button id="cut" aria-pressed="false">Cut</button>
+    <button id="c-iso">3D</button>
+    <button id="c-top">Top</button>
+  </div>
+  <p id="nogl" hidden>Your browser could not start 3D graphics. Update it or try another one.</p>
+</main>
+<aside>
+  <header>
+    <h1>Kneepad designer</h1>
+    <div role="tablist" aria-label="Steps">
+      <button role="tab" id="t-shape" aria-controls="p-shape" aria-selected="true">Shape</button>
+      <button role="tab" id="t-engrave" aria-controls="p-engrave" aria-selected="false" tabindex="-1">Engrave</button>
+      <button role="tab" id="t-export" aria-controls="p-export" aria-selected="false" tabindex="-1">Export</button>
+    </div>
+  </header>
+  <div id="scroll">
+    <section role="tabpanel" id="p-shape" aria-labelledby="t-shape">
+      <div id="upload">
+        <button id="pick" class="main">Upload my kneepad (3D model)</button>
+        <p id="up-help">STL, OBJ, 3MF, PLY or GLB. The sliders are set to match it automatically. Your file stays on this device.</p>
+        <div id="busy" hidden><progress id="bar" max="1"></progress><span id="busy-text" role="status"></span></div>
+        <p id="fit-error" class="warn" role="alert"></p>
+        <div id="fitted" hidden>
+          <p id="fit-text"></p>
+          <div class="row"><label for="unit">File units</label><select id="unit"><option value="1">mm</option><option value="10">cm</option><option value="1000">m</option><option value="25.4">inches</option></select><button id="turn">Turn 90°</button></div>
+        </div>
+      </div>
+      <button id="reset"></button>
+      <p id="warn" class="warn" role="status"></p>
+      <div id="main"></div>
+      <h2>Along the leg</h2><canvas class="sec" id="s1" role="img" aria-label="Section along the leg"></canvas>
+      <h2>Across the knee</h2><canvas class="sec" id="s2" role="img" aria-label="Section across the knee"></canvas>
+      <p id="sec-key" hidden>Solid line: this design. Dashed: your model.</p>
+      <details><summary>Fine tuning</summary><div id="fine"></div></details>
+      <details><summary>Foam block</summary><div id="block"></div></details>
+    </section>
+    <section role="tabpanel" id="p-engrave" aria-labelledby="t-engrave" hidden>
+      <div class="io"><button id="add-text" class="main">Add text</button><button id="add-img" class="main">Add image</button></div>
+      <p>Images: SVG or DXF for the sharpest result, or PNG and JPG. Engravings go on the flat top; drag them in the 3D view to place them.</p>
+      <p id="art-error" class="warn" role="alert"></p>
+      <div id="items"></div>
+    </section>
+    <section role="tabpanel" id="p-export" aria-labelledby="t-export" hidden>
+      <div id="stats"></div>
+      <p id="warn2" class="warn"></p>
+      <button id="stl" class="main">Download STL for CNC</button>
+      <div class="io"><button id="save">Save design</button><button id="load">Open design</button></div>
+      <p>The STL is in millimetres, with the base at height 0. Check one measurement against your real kneepad and mill a test piece in cheap foam first. Details narrower than your cutter will not be milled.</p>
+      <p><a href="https://github.com/pepassaco/taco-designer">Source code and STEP export</a></p>
+    </section>
+  </div>
+</aside>
+<input id="f-model" type="file" hidden><input id="f-art" type="file" hidden><input id="f-design" type="file" hidden>
+<script type="module" src="main.js"></script>
+</body>
+</html>
