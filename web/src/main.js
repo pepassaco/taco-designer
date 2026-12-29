@@ -130,9 +130,9 @@ if (R) {
   R.setPixelRatio(Math.min(devicePixelRatio, 2));
   R.shadowMap.enabled = true; R.localClippingEnabled = true;
   view.prepend(R.domElement);
-  sc.background = new T.Color('#0f4a55');
-  sc.add(pad, new T.HemisphereLight('#ffffff', '#8aa3a8', 1.7));
-  const fill = new T.DirectionalLight('#cfe6ea', 0.9); fill.position.set(200, -400, 150);
+  sc.background = new T.Color('#101216');
+  sc.add(pad, new T.HemisphereLight('#ffffff', '#8f939c', 1.7));
+  const fill = new T.DirectionalLight('#dfe3ea', 0.9); fill.position.set(200, -400, 150);
   const sun = new T.DirectionalLight('#fff3df', 2.6), size = touch ? 1024 : 2048; sun.position.set(-260, 60, 330); sun.castShadow = true;
   sun.shadow.mapSize.set(size, size); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 2.5; sun.shadow.radius = 4;
   Object.assign(sun.shadow.camera, { left: -330, right: 330, top: 330, bottom: -330, near: 10, far: 1000 });
@@ -361,9 +361,11 @@ function section(id, len, f, g) {
   c.width = w * r; c.height = h * r; x.scale(r, r);
   const path = q => { let on = false; for (let s = 0; s <= len; s += 1) { const z = q(s); if (z !== z) { on = false; continue; } x[on ? 'lineTo' : 'moveTo'](ox + s * k, Y(z)); on = true; } };
   x.beginPath(); path(f); x.lineTo(ox + len * k, Y(f(len))); x.lineTo(ox + len * k, Y(0)); x.lineTo(ox, Y(0)); x.closePath();
-  x.fillStyle = '#e9e1cf'; x.fill(); x.lineWidth = 2; x.strokeStyle = '#0f4a55'; x.stroke();
-  if (g) { x.beginPath(); path(g); x.setLineDash([5, 4]); x.lineWidth = 1.5; x.strokeStyle = '#d9421c'; x.stroke(); }
+  const css = getComputedStyle(c);
+  x.fillStyle = css.getPropertyValue('--foam'); x.fill(); x.lineWidth = 2; x.strokeStyle = css.color; x.stroke();
+  if (g) { x.beginPath(); path(g); x.setLineDash([5, 4]); x.lineWidth = 1.5; x.strokeStyle = css.getPropertyValue('--brand'); x.stroke(); }
 }
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => sections());
 function sections() {
   const p = cur, H = p.blockHeight, z = (x, y) => clamp(surface(p, x, y), 0, H), s = ref && ((x, y) => H - Math.max(refDepth(ref, x, y), 0));
   section('s1', p.blockLength, t => z(p.kneeOffset, t), s && (t => s(p.kneeOffset, t)));

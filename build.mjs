@@ -16,7 +16,7 @@ await esbuild.build({
 console.log('Built dist/');
 
 if (process.argv.includes('--serve')) {
-  const type = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.ttf': 'font/ttf' };
+  const type = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.ttf': 'font/ttf', '.woff2': 'font/woff2' };
   http.createServer((q, r) => {
     const f = path.join('dist', path.normalize(decodeURIComponent(q.url.split('?')[0])).replace(/^([\\/]|\.\.)+/, '') || 'index.html');
     fs.readFile(f, (e, d) => { r.writeHead(e ? 404 : 200, { 'Content-Type': type[path.extname(f)] || 'application/octet-stream' }); r.end(e ? 'Not found' : d); });
