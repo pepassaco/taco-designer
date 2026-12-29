@@ -18,8 +18,7 @@ services:
       - /tmp
     cap_drop:
       - ALL
-    security_opt:
-      - no-new-privileges:true
+    # No "no-new-privileges" here: Docker from snap (AppArmor) then refuses to start the container.
     mem_limit: 128m
 
 networks:
