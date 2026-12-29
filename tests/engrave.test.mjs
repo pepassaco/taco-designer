@@ -54,7 +54,7 @@ test('text in every font gives a closed mesh and the asked letter height', () =>
     const { m, v } = build([{ ...base, kind: 'text', art, size: 9, y: 200 }]);
     assert(plain - v > 200, f);
     assert.equal(stl(m).byteLength, 84 + 50 * (m.seat.length + m.top.length + m.side.length + m.eng.length) / 3);
-    const h = textArt(font, 'H').art; near(sizeOf({ ...base, kind: 'text', art: h, size: 20 })[1], 20, f.startsWith('Pacifico') ? 4 : 0.6, f);
+    const h = textArt(font, 'H').art; near(sizeOf({ ...base, kind: 'text', art: h, size: 20 })[1], 20, 1, f);
   }
   assert.deepEqual(textArt(fonts[0][1], 'A漢').missing, ['漢']);
 });
@@ -76,4 +76,15 @@ test('many engravings with many block shapes stay closed', () => {
     const p = { ...DEFAULTS, blockWidth: 150 + i * 7, kneePos: 80 + i * 3, kneeOffset: i - 12, blockLength: 200 + i * 5 };
     build([{ ...base, kind: 'text', art: t, size: 8 + i, rot: i * 17, x: i * 3 - 40, y: 20 + i * 8, depth: 1 + i / 5 }, { ...base, art, size: 30, rot: i * 11, x: 60 - i * 5, y: p.blockLength - 30, depth: 4 }, { ...base, art, size: 12, x: -60, y: 60, depth: 4 }], p, 2);
   }
+});
+test('shapes that touch only at a corner still give a closed solid', () => {
+  const cells = [];
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) if ((i + j) & 1) cells.push(square(5).map(([x, y]) => [x + 5 * i, y + 5 * j]));
+  const art = polylineArt(cells);
+  for (const rot of [0, 30, 45]) near(plain - build([{ ...base, art, size: 30, rot }]).v, 18 * 25 * 3, 5);
+  build([{ ...base, art, size: 30, depth: 2 }, { ...base, art, size: 30, depth: 5, x: 5 }]);
+});
+test('every font, many letters and angles', () => {
+  const words = ['ABCDEFGHIJKLM', 'NOPQRSTUVWXYZ', 'abcdefghijklm', 'nopqrstuvwxyz', '0123456789', '#&@%$!?*+=', 'ÑñÁéÍóÚüÇ'];
+  for (const [f, font] of fonts) words.forEach((w, i) => { try { build([{ ...base, kind: 'text', art: textArt(font, w).art, size: 6 + i, rot: i * 15, depth: 2 }], DEFAULTS, 4); } catch (e) { throw new Error(`${f} ${w}: ${e.message}`); } });
 });

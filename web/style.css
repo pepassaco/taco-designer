@@ -5,6 +5,12 @@ html,body{height:100%}
 body{margin:0;display:grid;grid-template-columns:minmax(0,1fr) 390px;grid-template-rows:100%;height:100vh;height:100dvh;overflow:hidden;background:#fff;color:var(--ink);font:16px/1.45 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif;-webkit-text-size-adjust:100%}
 #view{position:relative;background:var(--sea);overflow:hidden;user-select:none;-webkit-user-select:none}
 #view canvas{position:absolute;inset:0;display:block;touch-action:none}
+#gizmo{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;touch-action:none}
+#gizmo [data-op]{pointer-events:auto;touch-action:none}#gizmo [data-op=turn]{cursor:grab}#gizmo [data-op=size]{cursor:nwse-resize}
+#gizmo .touch{fill:transparent}#gizmo .knob{fill:#fff;stroke:#c93a17;stroke-width:2}#gizmo .icon{fill:none;stroke:#c93a17;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#gizmo .box{fill:none;stroke:#c93a17;stroke-width:1.5}#gizmo .stem{stroke:#c93a17;stroke-width:1.5}
+#gizmo .ref{stroke:#0f4a55;stroke-opacity:.45;stroke-width:1;stroke-dasharray:4 5}#gizmo .hit{stroke:#c93a17;stroke-width:2}
+#hint{position:absolute;z-index:1;left:50%;bottom:68px;transform:translateX(-50%);background:#0b3841e6;color:#fff;padding:4px 12px;border-radius:6px;font-size:15px;white-space:nowrap;max-width:94%;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 #nogl{color:#fff;padding:80px 24px;text-align:center}
 .bar{position:absolute;left:max(12px,env(safe-area-inset-left,0px));right:12px;display:flex;flex-wrap:wrap;gap:8px;z-index:1;pointer-events:none}
 .bar button{pointer-events:auto}
@@ -48,6 +54,11 @@ canvas.sec{width:100%;height:120px;display:block}
 .item>button span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .item>button small{font-weight:400;color:var(--mute)}
 .item>div{padding-bottom:12px}.item label.f{display:block;font-weight:600;margin:8px 0 4px}.item select{width:100%}
+.three{grid-template-columns:repeat(3,minmax(0,1fr))}.three button{padding:0 6px}
+.check{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}.check input,.fonts input{width:20px;height:20px;accent-color:var(--sea);flex:none;margin:0}
+.font{border:1px solid #8a9a9d;border-radius:6px;margin:12px 0 4px;padding:0 10px}
+.fonts{max-height:264px;overflow-y:auto;overscroll-behavior:contain;margin:0 -10px;border-top:1px solid var(--line)}
+.fonts label{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 10px;font-size:21px;line-height:1.2;cursor:pointer}.fonts label:has(:checked){background:#e5eeee}
 .item .del{color:var(--hot);width:100%;margin-top:8px}
 body.drop::after{content:"Drop your 3D model or image";position:fixed;inset:12px;display:grid;place-items:center;background:#0f4a55e6;color:#fff;font-size:24px;border:3px dashed #fff;border-radius:12px;z-index:9}
 @media(pointer:coarse){input[type=range]{height:40px}}

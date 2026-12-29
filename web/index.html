@@ -23,6 +23,8 @@
     <button id="c-iso">3D</button>
     <button id="c-top">Top</button>
   </div>
+  <svg id="gizmo" aria-hidden="true" hidden></svg>
+  <div id="hint" role="status" hidden></div>
   <p id="nogl" hidden>Your browser could not start 3D graphics. Update it or try another one.</p>
 </main>
 <aside>
@@ -57,7 +59,8 @@
     </section>
     <section role="tabpanel" id="p-engrave" aria-labelledby="t-engrave" hidden>
       <div class="io"><button id="add-text" class="main">Add text</button><button id="add-img" class="main">Add image</button></div>
-      <p>Images: SVG or DXF for the sharpest result, or PNG and JPG. Engravings go on the flat top; drag them in the 3D view to place them.</p>
+      <p>Images can be SVG or DXF for the sharpest result, or PNG and JPG. On the kneepad, drag to move, use the round handle to turn and the corners to resize.</p>
+      <label class="check"><input type="checkbox" id="snap" checked> Snap to guide lines and 45° turns</label>
       <p id="art-error" class="warn" role="alert"></p>
       <div id="items"></div>
     </section>

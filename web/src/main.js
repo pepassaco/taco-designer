@@ -2,8 +2,9 @@ import * as T from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { DEFAULTS, LIMITS, SHAPE, clamp, surface, mesh, stl } from './model.js';
 import { guessUnit, extent, refDepth, deviation, quality } from './fit.js';
-import { engraver, pockets, sizeOf, depthAt } from './engrave.js';
-import { loadModel, loadArt, loadText, FONTS, MODEL_TYPES, extension } from './importers.js';
+import { engraver, pockets, sizeOf, depthAt, flatShape } from './engrave.js';
+import { loadModel, loadArt, loadText, showFont, FONTS, MODEL_TYPES, extension } from './importers.js';
+import { references, snapMove, snapAngle, turn } from './snap.js';
 
 const $ = id => document.getElementById(id), KEY = 'kneepad-v2';
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -96,10 +97,13 @@ $('reset').onclick = () => { target = { ...home }; morph(); };
 // ---- Tabs ----
 const TABS = ['shape', 'engrave', 'export'];
 function tab(name, focus) {
+  const enter = name === 'engrave' && $('p-engrave').hidden;
   for (const t of TABS) { const on = t === name; $('t-' + t).setAttribute('aria-selected', on); $('t-' + t).tabIndex = on ? 0 : -1; $('p-' + t).hidden = !on; }
   if (focus) $('t-' + name).focus();
   $('scroll').scrollTop = 0;
   if (name === 'export') stats();
+  if (enter) { spin(false); setMode('pad'); look(0, -1, 620, true); } // engravings are placed from above
+  wake();
 }
 TABS.forEach((t, i) => {
   $('t-' + t).onclick = () => tab(t);
@@ -118,6 +122,7 @@ const mat = (color, o) => new T.MeshStandardMaterial({ color, roughness: 0.85, s
 const M = { seat: mat('#e9e1cf'), top: mat('#d8cdb6'), side: mat('#cbbfa6'), eng: mat('#b9835a'), diff: mat('#ffffff', { vertexColors: true }), scan: mat('#d98a5b') };
 const parts = {};
 for (const k of ['seat', 'top', 'side', 'eng']) { const m = parts[k] = new T.Mesh(new T.BufferGeometry(), M[k]); m.castShadow = m.receiveShadow = true; pad.add(m); }
+parts.top.castShadow = false; // its long thin triangles would leave specks of shadow on itself
 const cap = new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ color: '#b98d5e', side: T.DoubleSide }));
 cap.visible = false;
 pad.add(cap);
@@ -136,7 +141,7 @@ if (R) {
   ctl = new OrbitControls(cam, R.domElement);
   Object.assign(ctl, { enableDamping: true, maxPolarAngle: 1.5, minDistance: 150, maxDistance: 1600, autoRotateSpeed: 1.2 });
   ctl.addEventListener('change', wake);
-  ctl.addEventListener('start', () => spin(false));
+  ctl.addEventListener('start', () => { glide = null; spin(false); });
 }
 /** Draw only when something changes: phones get warm otherwise. */
 function wake() { if (!frame && R) frame = requestAnimationFrame(tick); }
@@ -151,8 +156,14 @@ function tick(now) {
     moving();
   }
   if (dirty) { dirty = false; build(); }
-  if (ctl.update() || anim || ctl.autoRotate) wake();
+  if (glide) {
+    const t = clamp((now - glide.t0) / 450, 0, 1), s = t * t * (3 - 2 * t);
+    cam.position.lerpVectors(glide.p0, glide.p1, s); ctl.target.lerpVectors(glide.q0, glide.q1, s);
+    if (t === 1) glide = null;
+  }
+  if (ctl.update() || anim || glide || ctl.autoRotate) wake();
   R.render(sc, cam);
+  gizmo();
 }
 const UP = Symbol('faces up');
 function setGeometry(m, pos, index, flat, colors) {
@@ -168,7 +179,7 @@ function setGeometry(m, pos, index, flat, colors) {
 function build() {
   const scan = mode === 'scan' && ref, p = scan ? { ...home, blockWidth: ref.W, blockLength: ref.L } : cur, H = p.blockHeight;
   const step = fine ? (touch ? 1.5 : 1) : 2.5;
-  const m = mesh(p, step, scan ? (x, y) => { const d = refDepth(ref, x, y); return d > 0.3 ? H - d : H + 1; } : (x, y) => surface(p, x, y), scan ? null : engraver(items, c => { cutOff = c; }));
+  const m = mesh(p, step, scan ? (x, y) => { const d = refDepth(ref, x, y); return d > 0.3 ? H - d : H + 1; } : (x, y) => surface(p, x, y), scan ? null : engraver(items.filter(i => i !== drag?.it || !drag.ghost), c => { cutOff = c; }));
   last = m;
   const diff = mode === 'diff' && ref;
   let colors = null;
@@ -207,51 +218,140 @@ $('cut').onclick = () => {
   if (cutOn) { spin(false); look(-480, -60, 230); }
   dirty = true; wake();
 };
-function look(x, y, z) {
+let glide = null; // the camera on its way to another view
+function look(x, y, z, smooth) {
   if (!ctl) return;
   const k = Math.max(1, 1.15 / cam.aspect) * Math.max(cur.blockWidth, cur.blockLength) / 225;
-  cam.position.set(x * k, y * k, z * k); ctl.target.set(0, 0, cur.blockHeight * 0.4); ctl.update(); wake();
+  const to = new T.Vector3(x * k, y * k, z * k), at = new T.Vector3(0, 0, cur.blockHeight * 0.4);
+  if (smooth && !calm) glide = { p0: cam.position.clone(), p1: to, q0: ctl.target.clone(), q1: at, t0: performance.now() };
+  else { glide = null; cam.position.copy(to); ctl.target.copy(at); ctl.update(); }
+  wake();
 }
-$('c-iso').onclick = () => look(-230, -330, 360);
-$('c-top').onclick = () => { spin(false); look(0, -1, 620); };
+$('c-iso').onclick = () => look(-230, -330, 360, true);
+$('c-top').onclick = () => { spin(false); look(0, -1, 620, true); };
 function fitView() { if (!R) return; const w = view.clientWidth, h = view.clientHeight; if (!w || !h) return; R.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); wake(); }
 fitView(); look(-230, -330, 360);
 new ResizeObserver(fitView).observe(view);
 
-// Drag an engraving with a finger or the mouse.
-const ray = new T.Raycaster(), deck = new T.Plane(), hit = new T.Vector3();
+// ---- Handling engravings on the kneepad ----
+// Drag to move, round handle to turn, corners to resize; a second finger turns and resizes at once.
+const ray = new T.Raycaster(), deck = new T.Plane(), hit = new T.Vector3(), SVG = 'http://www.w3.org/2000/svg';
+const svg = (tag, at, ...kids) => { const e = document.createElementNS(SVG, tag); for (const k in at) e.setAttribute(k, at[k]); e.append(...kids); return e; };
+const gz = $('gizmo'), gRefs = svg('g', {}), gBox = svg('polygon', { class: 'box' }), gStem = svg('line', { class: 'stem' });
+const gTurn = svg('g', { 'data-op': 'turn' }, svg('circle', { r: 24, class: 'touch' }), svg('circle', { r: 14, class: 'knob' }), svg('path', { d: 'M6 -3.5A7 7 0 1 0 7 1M7 -7V-3H3', class: 'icon' }));
+const gSize = [0, 1, 2, 3].map(() => svg('g', { 'data-op': 'size' }, svg('circle', { r: 20, class: 'touch' }), svg('rect', { x: -7, y: -7, width: 14, height: 14, rx: 3, class: 'knob' })));
+gz.append(gRefs, gStem, gBox, ...gSize, gTurn);
+let drag = null, turnSide = 1;
+
+/** Point on the top of the block under a finger, in block coordinates. */
 function onTop(e) {
   const b = view.getBoundingClientRect();
   ray.setFromCamera(new T.Vector2((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2), cam);
   deck.set(new T.Vector3(0, 0, 1), -cur.blockHeight);
   return ray.ray.intersectPlane(deck, hit) ? [hit.x, hit.y + cur.blockLength / 2] : null;
 }
-let drag = null;
-view.addEventListener('pointerdown', e => {
-  if (!R || e.target !== R.domElement || mode === 'scan' || !e.isPrimary) return;
-  const q = onTop(e);
-  if (!q) return;
+const flat = new T.Vector3();
+function toScreen(x, y) { flat.set(x, y - cur.blockLength / 2, cur.blockHeight).project(cam); return [(flat.x + 1) / 2 * view.clientWidth, (1 - flat.y) / 2 * view.clientHeight]; }
+/** Screen pixels per mm around a point. */
+function zoomAt(x, y) { const a = toScreen(x, y), b = toScreen(x + 5, y), c = toScreen(x, y + 5); return Math.max(0.05, Math.sqrt(Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]))) / 5); }
+/** Half width and height of the frame around an engraving: some air, and never too small to grab. */
+function frameOf(it) {
+  const [w, h] = drag?.it === it ? drag.wh.map(v => v * it.size / drag.from.size) : sizeOf(it), z = zoomAt(it.x, it.y);
+  return [Math.max(w / 2 + 7 / z, 24 / z), Math.max(h / 2 + 7 / z, 18 / z)];
+}
+const local = (it, [u, v]) => { const a = it.rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); return [it.x + c * u - s * v, it.y + s * u + c * v]; };
+function under(q) {
   for (const it of [...items].reverse()) {
     if (!it.art) continue;
-    const a = -it.rot * Math.PI / 180, dx = q[0] - it.x, dy = q[1] - it.y, u = Math.cos(a) * dx - Math.sin(a) * dy, v = Math.sin(a) * dx + Math.cos(a) * dy, [w, h] = sizeOf(it), m = touch ? 8 : 3;
-    if (Math.abs(u) > w / 2 + m || Math.abs(v) > h / 2 + m) continue;
-    drag = { it, dx, dy, id: e.pointerId }; ctl.enabled = false; spin(false);
-    R.domElement.setPointerCapture(e.pointerId);
-    if (open !== it) { open = it; cards(); }
-    if ($('p-engrave').hidden) tab('engrave');
+    const a = -it.rot * Math.PI / 180, dx = q[0] - it.x, dy = q[1] - it.y, [w, h] = frameOf(it);
+    if (Math.abs(Math.cos(a) * dx - Math.sin(a) * dy) <= w && Math.abs(Math.sin(a) * dx + Math.cos(a) * dy) <= h) return it;
+  }
+  return null;
+}
+function gizmo() {
+  const it = open, on = it?.art && mode === 'pad' && !$('p-engrave').hidden;
+  gz.toggleAttribute('hidden', !on);
+  if (!on) { gRefs.replaceChildren(); return; }
+  const [w, h] = frameOf(it), c = [[-w, -h], [w, -h], [w, h], [-w, h]].map(q => toScreen(...local(it, q)));
+  gBox.setAttribute('points', c.map(q => q.join()).join(' '));
+  c.forEach(([x, y], i) => gSize[i].setAttribute('transform', `translate(${x} ${y})`));
+  const knob = side => { const a = toScreen(...local(it, [0, side * h])), m = toScreen(it.x, it.y), l = Math.hypot(a[0] - m[0], a[1] - m[1]) || 1; return [a, [a[0] + (a[0] - m[0]) / l * 34, a[1] + (a[1] - m[1]) / l * 34]]; };
+  // The turning handle goes to the other side when it would sit under the buttons or off the screen
+  const room = ([, [x, y]]) => x > 18 && x < view.clientWidth - 18 && y > ($('modes').hidden ? 18 : 74) && y < view.clientHeight - 70;
+  if (!drag) turnSide = room(knob(1)) || !room(knob(-1)) ? 1 : -1;
+  const [a, b] = knob(turnSide);
+  for (const [k, v] of Object.entries({ x1: a[0], y1: a[1], x2: b[0], y2: b[1] })) gStem.setAttribute(k, v);
+  gTurn.setAttribute('transform', `translate(${b[0]} ${b[1]})`);
+  const lines = [], line = (p, q, cls) => { const s = toScreen(...p), e = toScreen(...q); lines.push(svg('line', { x1: s[0], y1: s[1], x2: e[0], y2: e[1], class: cls })); };
+  if (drag?.ghost && drag.refs) {
+    const W = cur.blockWidth / 2, L = cur.blockLength;
+    for (const r of drag.refs.x) if (!r.other || r === drag.gx) line([r.v, 0], [r.v, L], r === drag.gx ? 'hit' : 'ref');
+    for (const r of drag.refs.y) if (!r.other || r === drag.gy) line([-W, r.v], [W, r.v], r === drag.gy ? 'hit' : 'ref');
+    if (drag.angleHit) line(local(it, [-150, 0]), local(it, [150, 0]), 'hit');
+  }
+  gRefs.replaceChildren(...lines);
+}
+const ghost = new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ color: '#a8673d', side: T.DoubleSide }));
+ghost.visible = false; pad.add(ghost);
+function hint(text) { $('hint').hidden = !text; $('hint').textContent = text || ''; }
+/** Measures the fingers: middle point, direction and distance (one finger is measured against the centre). */
+function grip() {
+  const [a, b] = [...drag.pts.values()], c = b || [drag.it.x, drag.it.y];
+  return { mid: b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] : a, ang: Math.atan2(a[1] - c[1], a[0] - c[0]) * 180 / Math.PI, dist: Math.hypot(a[0] - c[0], a[1] - c[1]) || 1 };
+}
+function begin() { const { it } = drag; drag.from = { x: it.x, y: it.y, rot: it.rot, size: it.size }; drag.g0 = grip(); }
+view.addEventListener('pointerdown', e => {
+  if (!R || mode === 'scan' || (e.target !== R.domElement && !gz.contains(e.target))) return;
+  const q = onTop(e);
+  if (!q) return;
+  if (drag) { // second finger
+    if (drag.pts.size === 1 && drag.op === 'move') { drag.pts.set(e.pointerId, q); drag.op = 'both'; drag.wh = sizeOf(drag.it); begin(); view.setPointerCapture(e.pointerId); }
     e.stopPropagation();
     return;
   }
+  if (e.button) return;
+  const op = e.target.closest?.('[data-op]')?.dataset.op, it = op ? open : under(q);
+  if (!it) { tap = open ? [e.clientX, e.clientY] : null; return; }
+  if (it !== open) { open = it; cards(); }
+  if ($('p-engrave').hidden) { tab('engrave'); e.stopPropagation(); return; } // first touch from another tab only selects it
+  drag = { it, op: op || 'move', pts: new Map([[e.pointerId, q]]), at: [e.clientX, e.clientY], wh: sizeOf(it), ghost: false, refs: references(cur, items.filter(i => i !== it && i.art)) };
+  begin();
+  glide = null; ctl.enabled = false; spin(false);
+  view.setPointerCapture(e.pointerId);
+  e.stopPropagation(); wake();
 }, true);
+let tap = null; // a click on empty foam puts the engraving down
 view.addEventListener('pointermove', e => {
-  if (!drag || e.pointerId !== drag.id) return;
-  const q = onTop(e);
+  if (!drag?.pts.has(e.pointerId)) return;
+  const q = onTop(e), { it, op, from } = drag;
   if (!q) return;
-  drag.it.x = clamp(Math.round((q[0] - drag.dx) * 2) / 2, -cur.blockWidth / 2, cur.blockWidth / 2);
-  drag.it.y = clamp(Math.round((q[1] - drag.dy) * 2) / 2, 0, cur.blockLength);
-  drag.it.box?.show(); moving();
+  if (!drag.ghost) {
+    if (Math.hypot(e.clientX - drag.at[0], e.clientY - drag.at[1]) < (e.pointerType === 'touch' ? 6 : 3)) return; // still a tap
+    const s = flatShape(it);
+    drag.wh = sizeOf(it); drag.size0 = it.size; setGeometry(ghost, s.pos, s.index, UP); drag.ghost = true; moving();
+  }
+  drag.pts.set(e.pointerId, q);
+  const g = grip(), snap = $('snap').checked && !e.altKey, two = op === 'both', says = [];
+  drag.gx = drag.gy = null; drag.angleHit = false;
+  if (op === 'size' || two) { it.size = clamp(Math.round(from.size * g.dist / drag.g0.dist * 2) / 2, ...ITEM.size); says.push(it.kind === 'text' ? `Letters ${it.size} mm` : `${it.size} mm wide`); }
+  if (op === 'turn' || two) { const a = snapAngle(from.rot + g.ang - drag.g0.ang, snap ? 5 : 0); it.rot = a.rot; drag.angleHit = a.hit && snap; says.push(`${it.rot}°`); }
+  if (op === 'move' || two) {
+    const m = snapMove(from.x + g.mid[0] - drag.g0.mid[0], from.y + g.mid[1] - drag.g0.mid[1], snap ? drag.refs : { x: [], y: [] }, (e.pointerType === 'touch' ? 10 : 7) / zoomAt(it.x, it.y));
+    it.x = clamp(m.x, -cur.blockWidth / 2, cur.blockWidth / 2); it.y = clamp(m.y, 0, cur.blockLength); drag.gx = m.gx; drag.gy = m.gy;
+    if (!two) says.push(...new Set([m.gx?.label, m.gy?.label].filter(Boolean)));
+  }
+  ghost.position.set(it.x, it.y, cur.blockHeight + 0.4); ghost.rotation.z = it.rot * Math.PI / 180; ghost.scale.set(it.size / drag.size0, it.size / drag.size0, 1);
+  hint(says.join(' · ')); it.box?.show(); wake();
 }, true);
-for (const t of ['pointerup', 'pointercancel']) view.addEventListener(t, e => { if (drag && e.pointerId === drag.id) { drag = null; ctl.enabled = true; remember(); } }, true);
+function drop(e) {
+  if (tap && e.type === 'pointerup' && !drag) { if (Math.hypot(e.clientX - tap[0], e.clientY - tap[1]) < 5 && !$('p-engrave').hidden) { open = null; cards(); wake(); } tap = null; }
+  if (!drag?.pts.has(e.pointerId)) return;
+  const moved = drag.ghost;
+  drag = null; ctl.enabled = true; ghost.visible = false; hint('');
+  if (moved) { moving(); remember(); } else wake();
+}
+for (const t of ['pointerup', 'pointercancel']) view.addEventListener(t, drop, true);
+view.addEventListener('dblclick', e => { const q = R && (e.target === R.domElement || e.target === view) && onTop(e), it = q && under(q); if (it?.kind === 'text') { const t = $('items').querySelector('textarea'); t?.focus(); t?.select(); } });
 
 // ---- Sections and numbers ----
 function section(id, len, f, g) {
@@ -353,7 +453,22 @@ function setText(it) {
     it.art = art; it.note = missing.length ? `This font has no “${missing.join('')}”.` : ''; it.box?.flag(); moving(); remember();
   }, e => { it.note = e.message; it.box?.flag(); });
 }
+/** Folded list of fonts, each written in itself. Samples load when it is opened. */
+function fontList(it) {
+  const now = el('span', {}, it.font), list = el('div', { className: 'fonts', role: 'radiogroup', ariaLabel: 'Font' }), box = el('details', { className: 'font' }, el('summary', {}, 'Font: ', now), list), name = 'font' + it.id;
+  box.ontoggle = () => {
+    if (!box.open || list.children.length) return;
+    list.append(...Object.keys(FONTS).map(f => {
+      const radio = el('input', { type: 'radio', name, value: f, checked: f === it.font }), sample = el('span', {}, f.replace(/ \(.*/, ''));
+      showFont(f).then(() => { sample.style.fontFamily = `"${f}"`; });
+      radio.onchange = () => { it.font = f; now.textContent = f; setText(it); };
+      return el('label', {}, radio, sample);
+    }));
+  };
+  return box;
+}
 function cards() {
+  wake();
   $('items').replaceChildren(...items.map(it => {
     const on = it === open, title = el('span', {}, it.kind === 'text' ? it.text || 'Text' : it.name), depth = el('small', {}, it.depth + ' mm deep');
     const head = el('button', { onclick: () => { open = on ? null : it; cards(); } }, title, depth);
@@ -364,27 +479,30 @@ function cards() {
     box.flag();
     if (!on) { box.append(warn); return box; }
     const body = el('div'), field = (label, input) => { input.id = 'i' + count++; body.append(el('label', { className: 'f', htmlFor: input.id }, label), input); };
-    const add = (label, help, k, unit) => { const b = slider(label, help, ITEM[k], () => it[k], v => { it[k] = v; depth.textContent = it.depth + ' mm deep'; moving(); remember(); }, unit); all.push(b); body.append(b); };
+    const add = (label, help, k, unit, into = body) => { const b = slider(label, help, ITEM[k], () => it[k], v => { it[k] = v; depth.textContent = it.depth + ' mm deep'; moving(); remember(); }, unit); all.push(b); into.append(b); };
+    const go = () => { box.show(); moving(); remember(); }, btn = (text, onclick, cls = '') => el('button', { onclick, className: cls }, text);
     if (it.kind === 'text') {
       const t = el('textarea', { rows: 2, maxLength: 200, value: it.text });
       t.oninput = () => { it.text = t.value; title.textContent = it.text || 'Text'; setText(it); };
       field('Text', t);
-      const f = el('select', {}, ...Object.keys(FONTS).map(n => el('option', { value: n, selected: n === it.font }, n)));
-      f.onchange = () => { it.font = f.value; setText(it); };
-      field('Font', f);
+      body.append(fontList(it));
     }
     body.append(warn);
     add('Depth', 'How deep it is engraved', 'depth');
     add('Size', it.kind === 'text' ? 'Height of a capital letter' : 'Width of the image', 'size');
-    add('Turn', 'In degrees', 'rot', 'degrees');
-    add('Left / right', '', 'x'); add('Back / front', 'From the shin edge', 'y');
     if (it.kind === 'image') {
       const s = el('select', {}, el('option', { value: 'fill', selected: it.mode === 'fill' }, 'Filled shapes'), el('option', { value: 'lines', selected: it.mode === 'lines' }, 'Outlines only'));
-      s.onchange = () => { it.mode = s.value; moving(); remember(); };
+      s.onchange = () => { it.mode = s.value; go(); };
       field('Style', s);
       add('Line width', 'For outlines and single lines', 'line');
     }
-    body.append(el('button', { className: 'del', onclick: () => { items = items.filter(i => i !== it); open = null; cutOff = []; cards(); moving(); remember(); } }, 'Remove'));
+    body.append(el('div', { className: 'io three' }, btn('Turn 45°', () => { it.rot = turn(Math.round(it.rot / 45) * 45 - 45); go(); }), btn('Centre', () => { it.x = 0; go(); }), btn('Copy', () => {
+      const c = cleanItem(packItems()[items.indexOf(it)]); c.note = it.note; c.x = Math.abs(it.x) > 15 ? -it.x : it.x; c.y = Math.abs(it.x) > 15 ? it.y : Math.max(0, it.y - 20); items.push(c); open = c; cards(); moving(); remember();
+    })));
+    const exact = el('details', {}, el('summary', {}, 'Exact position'));
+    body.append(exact);
+    add('Turn', 'In degrees', 'rot', 'degrees', exact); add('Left / right', 'From the middle of the block', 'x', 'mm', exact); add('Back / front', 'From the shin edge', 'y', 'mm', exact);
+    body.append(btn('Remove', () => { items = items.filter(i => i !== it); open = null; cutOff = []; cards(); moving(); remember(); }, 'del'));
     box.append(body);
     return box;
   }));

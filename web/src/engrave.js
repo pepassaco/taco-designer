@@ -26,6 +26,18 @@ function grow(paths, d, end = ET.etClosedPolygon, join = JT.jtRound) {
 }
 const tidy = paths => ClipperLib.Clipper.CleanPolygons(paths, 0.005 * K).filter(p => p.length > 2 && Math.abs(ClipperLib.Clipper.Area(p)) > 0.01 * K * K);
 
+/** Outlines that touch in a single point (pixel letters, chequered logos) cannot be a solid: part them by a hair. */
+function apart(paths) {
+  for (let k = 1; k <= 3; k++) {
+    const seen = new Set();
+    let touch = false;
+    for (const p of paths) for (const q of p) { const id = q.X * 1e8 + q.Y; if (seen.has(id)) touch = true; seen.add(id); }
+    if (!touch) break;
+    paths = tidy(grow(paths, -0.002 * K * k, ET.etClosedPolygon, JT.jtMiter)); // stays well inside LEDGE
+  }
+  return paths;
+}
+
 /**
  * Art = { areas: [[x, y]...] closed outlines already merged (even-odd), lines: [{ pts, closed, w }], box }
  * in the units of the file, y up. Every importer below returns one.
@@ -62,7 +74,7 @@ export function textArt(font, text) {
   if (!areas.length) return { art: null, missing };
   const s = fileScale(areas), a = art(union(areas.map(p => toC(p, s))).map(p => p.map(q => [q.X / s, q.Y / s])), []);
   // `cap` = height of a capital letter in art units, so the size slider means letter height
-  const os2 = font.tables.os2, box = font.charToGlyph('H').getBoundingBox(), cap = (os2 && os2.sCapHeight) || box.y2 || font.unitsPerEm * 0.7;
+  const box = font.charToGlyph('H').getBoundingBox(), cap = box.y2 - box.y1 || font.unitsPerEm * 0.7; // measured: the stated height is wrong in some fonts
   let y0 = Infinity, y1 = -Infinity;
   for (const p of areas) for (const [x, y] of p) { y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
   a.cap = cap / font.unitsPerEm * size * (a.h / (y1 - y0));
@@ -204,7 +216,7 @@ function stack(items, region) {
   const layers = [];
   let deeper = [];
   for (const depth of [...depths.keys()].sort((a, b) => b - a)) {
-    const paths = tidy(union(depths.get(depth), deeper.length ? grow(deeper, LEDGE, ET.etClosedPolygon, JT.jtMiter) : []));
+    const paths = apart(tidy(union(depths.get(depth), deeper.length ? grow(deeper, LEDGE, ET.etClosedPolygon, JT.jtMiter) : [])));
     if (paths.length) { layers.unshift({ depth, paths }); deeper = paths; }
   }
   return { layers, cutOff };
@@ -270,4 +282,11 @@ export function depthAt(layers, x, y) {
   let depth = 0;
   for (const l of layers) { let n = 0; for (const q of l.paths) if (ClipperLib.Clipper.PointInPolygon(p, q) === 1) n++; if (n & 1) depth = l.depth; }
   return depth;
+}
+
+/** Flat triangles of one engraving around its own centre, to show it while it is being moved. */
+export function flatShape(item) {
+  const verts = [], edges = [];
+  for (const p of apart(outline(item))) { const s = verts.length; p.forEach((q, i) => { verts.push([q.X / K, q.Y / K]); edges.push([s + i, s + (i + 1) % p.length]); }); }
+  return { pos: new Float32Array(verts.flatMap(([x, y]) => [x, y, 0])), index: cdt2d(verts, edges, { exterior: false, delaunay: false }).flat() };
 }

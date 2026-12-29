@@ -5,7 +5,7 @@ Design a kneepad ("taco") for sprint canoe (C1) and mill it on a CNC. Runs in th
 ![The designer comparing a design with an uploaded scan](docs/compare.png)
 
 1. **Shape.** Upload a 3D model of your kneepad (STL, OBJ, 3MF, PLY or GLB). The tool works out which way up it is and its units, and sets ten parameters to match it. Then change what you want; **Reset** goes back to your kneepad. You can also start from the built-in shape.
-2. **Engrave.** Add text and images (SVG, DXF, PNG or JPG) to the flat top, each with its own depth. Drag them in the 3D view to place them.
+2. **Engrave.** Add text and images (SVG, DXF, PNG or JPG) to the flat top, each with its own depth. On the kneepad itself, drag to move, use the round handle to turn and the corners to resize (or two fingers on a phone). They snap to the centre lines, the middle of each flat side, other engravings and 45° turns; hold Alt to move freely. There are 20 fonts.
 3. **Export.** Download the STL, or save the design to continue later.
 
 ![Engravings on the flat top](docs/engrave.png)
@@ -36,6 +36,7 @@ npm test
 | `web/src/model.js` | Shape formula, mesh and STL |
 | `web/src/fit.js` | Orientation and automatic fit |
 | `web/src/engrave.js` | Text and image outlines, pockets |
+| `web/src/snap.js` | Guides for placing engravings |
 | `web/src/importers.js` | File readers |
 | `web/src/main.js` | Interface |
 | `kneepad_step.py` | STEP export |
@@ -86,4 +87,4 @@ To update later: `git pull && docker compose up -d --build`.
 
 ## License
 
-[MIT](LICENSE). The fonts in `web/fonts` are under the SIL Open Font License. The page includes [three.js](https://threejs.org), [opentype.js](https://opentype.js.org), [dxf](https://github.com/skymakerolof/dxf) and [cdt2d](https://github.com/mikolalysenko/cdt2d) (MIT), and [Clipper](https://sourceforge.net/projects/jsclipper/) (Boost).
+[MIT](LICENSE). The fonts in `web/fonts` are under the SIL Open Font License, except Permanent Marker (Apache 2.0). The page includes [three.js](https://threejs.org), [opentype.js](https://opentype.js.org), [dxf](https://github.com/skymakerolof/dxf) and [cdt2d](https://github.com/mikolalysenko/cdt2d) (MIT), and [Clipper](https://sourceforge.net/projects/jsclipper/) (Boost).

@@ -108,7 +108,17 @@ export async function loadArt(file) {
   return r;
 }
 
-export const FONTS = { 'Barlow Condensed': 'BarlowCondensed_700Bold', Montserrat: 'Montserrat_700Bold', 'Nunito (rounded)': 'Nunito_800ExtraBold', 'Pacifico (script)': 'Pacifico_400Regular' };
+// Saved designs store these names: add fonts freely, but do not rename them.
+export const FONTS = {
+  'Barlow Condensed': 'BarlowCondensed_700Bold', 'Comic Relief': 'ComicRelief_700Bold', 'Comic Neue': 'ComicNeue_700Bold',
+  Montserrat: 'Montserrat_700Bold', 'Archivo Black': 'ArchivoBlack_400Regular', Anton: 'Anton_400Regular', 'Bebas Neue': 'BebasNeue_400Regular',
+  'Nunito (rounded)': 'Nunito_800ExtraBold', Fredoka: 'Fredoka_600SemiBold', Righteous: 'Righteous_400Regular', 'Racing Sans': 'RacingSansOne_400Regular',
+  'Alfa Slab': 'AlfaSlabOne_400Regular', 'Black Ops': 'BlackOpsOne_400Regular', Orbitron: 'Orbitron_800ExtraBold', Bangers: 'Bangers_400Regular',
+  'Permanent Marker': 'PermanentMarker_400Regular', 'Pacifico (script)': 'Pacifico_400Regular', Lobster: 'Lobster_400Regular', Caveat: 'Caveat_700Bold', 'Press Start (pixel)': 'PressStart2P_400Regular',
+};
+const shown = {};
+/** Makes a font usable in the page itself, for the list of samples. */
+export const showFont = name => (shown[name] ||= new FontFace(name, `url(fonts/${FONTS[name]}.ttf)`).load().then(f => document.fonts.add(f)).catch(() => { delete shown[name]; }));
 const fonts = {};
 export async function loadText(name, text) {
   fonts[name] ||= (async () => {
